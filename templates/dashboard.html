@@ -1,0 +1,215 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RoboFleet | Dashboard</title>
+    <link rel="stylesheet"
+    href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<aside class="sidebar">
+    <h2>🤖 RoboFleet</h2>
+    <p class="menu-title">MAIN MENU</p>
+
+    <a class="active" href="/">▦ Dashboard</a>
+    <a href="#robots">🤖 Robots</a>
+    <a href="#telemetry">📊 Telemetry</a>
+    <a href="#alerts">🔔 Alerts</a>
+    <a href="#logs">📋 Event Logs</a>
+
+    <p class="menu-title">SYSTEM</p>
+    <a href="#admin">⚙ Administration</a>
+</aside>
+
+<main class="main">
+
+    <header>
+        <div>
+            <h1>Fleet Dashboard</h1>
+            <p>Monitor and manage your robotic fleet</p>
+        </div>
+        <div class="admin">Administrator ●</div>
+    </header>
+
+    <section class="cards">
+
+        <div class="card">
+            <p>Total Robots</p>
+            <h2>{{ total }}</h2>
+            <span>Registered robots</span>
+        </div>
+
+        <div class="card">
+            <p>Online Robots</p>
+            <h2 class="green">{{ online }}</h2>
+            <span>Currently connected</span>
+        </div>
+
+        <div class="card">
+            <p>Offline Robots</p>
+            <h2 class="red">{{ offline }}</h2>
+            <span>Not connected</span>
+        </div>
+
+        <div class="card">
+            <p>Active Alerts</p>
+            <h2 class="orange">{{ alerts }}</h2>
+            <span>Requires attention</span>
+        </div>
+
+    </section>
+
+    <section class="panel" id="robots">
+        <h2>Robot Monitoring</h2>
+        <p>Current robot performance and health status</p>
+
+        <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Robot ID</th>
+                    <th>Battery</th>
+                    <th>Temperature</th>
+                    <th>Speed</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+
+<tbody>
+    {% for robot in robots %}
+    <tr>
+        <td>{{ robot["robot_id"] }}</td>
+
+        <td>
+            <div style="background:#e2e8f0; width:100px; height:10px; border-radius:10px; display:inline-block; overflow:hidden;">
+                <div style="background:#22c55e; height:10px; width:{{ robot['battery'] }}%;"></div>
+            </div>
+            {{ "%.1f"|format(robot["battery"]) }}%
+        </td>
+
+        <td>
+            {{ "%.1f"|format(robot["temperature"]) }} °C
+        </td>
+
+        <td>
+            {{ "%.2f"|format(robot["speed"]) }} m/s
+        </td>
+
+        <td>
+            {% if robot["status"] == "Offline" %}
+                <span class="status offline">Offline</span>
+            {% elif robot["status"] == "Low Battery" %}
+                <span class="status low">Low Battery</span>
+            {% else %}
+                <span class="status">Online</span>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+</tbody>
+
+        </table>
+        </div>
+    </section>
+
+    
+<section class="panel" id="telemetry">
+    <h2>Live Robot Analytics</h2>
+    <p>Real-time telemetry from connected robots</p>
+
+    <div style="height:300px; position:relative;">
+        <canvas id="batteryChart"></canvas>
+    </div>
+
+    <div style="height:300px; position:relative; margin-top:35px;">
+        <canvas id="temperatureChart"></canvas>
+    </div>
+
+    <div style="height:300px; position:relative; margin-top:35px;">
+        <canvas id="speedChart"></canvas>
+    </div>
+
+    <p id="lastUpdate">Waiting for telemetry...</p>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+
+
+let batteryChart;
+let temperatureChart;
+let speedChart;
+
+async function updateDashboard() {
+    try {
+        const response = await fetch('/api/telemetry');
+        const data = await response.json();
+
+        if (data.length === 0) return;
+
+        const labels = data.map(item => item.timestamp);
+        const batteries = data.map(item => item.battery);
+        const temperatures = data.map(item => item.temperature);
+        const speeds = data.map(item => item.speed);
+
+        function updateChart(chart, canvas, label, values) {
+            if (!chart) {
+                chart = new Chart(
+                    document.getElementById(canvas),
+                    {
+                        type: 'line',
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                label: label,
+                                data: values,
+                                tension: 0.3,
+                                borderWidth: 2
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false
+                        }
+                    }
+                );
+            } else {
+                chart.data.labels = labels;
+                chart.data.datasets[0].data = values;
+                chart.update();
+            }
+
+            return chart;
+        }
+
+        batteryChart = updateChart(
+            batteryChart, 'batteryChart',
+            'Battery Percentage', batteries
+        );
+
+        temperatureChart = updateChart(
+            temperatureChart, 'temperatureChart',
+            'Temperature (°C)', temperatures
+        );
+
+        speedChart = updateChart(
+            speedChart, 'speedChart',
+            'Robot Speed (m/s)', speeds
+        );
+
+        document.getElementById('lastUpdate').innerText =
+            'Last updated: ' + new Date().toLocaleTimeString();
+
+    } catch (error) {
+        console.error('Dashboard update failed:', error);
+    }
+}
+
+updateDashboard();
+setInterval(updateDashboard, 3000);
+</script>
+
